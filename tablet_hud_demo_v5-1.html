@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#080d14">
+<title>Tablet HUD – Demo</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:dark;--bg:#080d14;--panel:#111a26;--line:#263648;--muted:#9aadc2;--white:#f4f8ff;--cyan:#5ee7ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font:16px system-ui,Arial,sans-serif}
+body.app-fullscreen{overflow:auto}
+body.app-fullscreen header{position:sticky;top:0;z-index:1000}
+body.app-fullscreen main{max-width:none}
+body.app-fullscreen #app{min-height:calc(100vh - 60px)}
+.gps-help{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:12px;line-height:1.45}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.brand{font-weight:800;letter-spacing:.08em}.status{font-size:12px;color:#ffd36b}
+main{padding:12px;max-width:1100px;margin:auto}.notice{padding:10px 12px;border:1px solid #6b5425;background:#2b2312;color:#ffe1a0;border-radius:12px;font-size:13px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1.15fr .85fr;gap:12px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;min-width:0}
+#map{height:360px;border-radius:12px;overflow:hidden;background:#182331}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.controls input{flex:1;min-width:150px;background:#08111c;border:1px solid var(--line);border-radius:10px;padding:12px;color:white;font-size:15px}
+button{border:1px solid #35516b;background:#17283a;color:white;border-radius:10px;padding:11px 13px;font-weight:650}
+button.primary{background:#087e9a;border-color:#087e9a}button:active{transform:scale(.98)}
+.speedbox{text-align:center;padding:16px 8px 10px}.speed{font-size:clamp(64px,12vw,112px);font-weight:850;line-height:1;letter-spacing:-.06em;font-variant-numeric:tabular-nums}.unit{color:var(--muted);font-size:14px;letter-spacing:.18em}
+.direction{font-size:25px;font-weight:750;margin:12px 0 4px}.sub{color:var(--muted);font-size:13px}
+.clock{font-size:25px;font-variant-numeric:tabular-nums}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.music{margin-top:12px}.music iframe{width:100%;height:152px;border:0;border-radius:12px}
+.hud{margin-top:12px;background:#000;border:1px solid #333;border-radius:14px;padding:18px;text-align:center;min-height:180px}
+.hud .speed{font-size:76px;color:white}.hud .direction{color:#fff}.hud .sub{color:#bbb}
+.mirror{transform:scaleX(-1)}
+.small{font-size:12px;color:var(--muted);line-height:1.45;margin-top:10px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}#map{height:280px}.panel{padding:12px}}
+</style>
+</head>
+<body>
+<header><div class="brand">◈ TABLET HUD <span style="color:var(--cyan)">DEMO</span></div><div class="status">● TESTMODUS · NUR IM STAND</div></header>
+<main>
+<div class="notice"><b>Nur für einen Test im geparkten Fahrzeug:</b> Diese Demo ist keine zugelassene Fahrzeugnavigation. Nicht während der Fahrt bedienen oder als Sicht-/Navigationshilfe verwenden. Tablet so aufstellen, dass es die Sicht nicht behindert.</div>
+<div class="grid" id="app">
+<section class="panel">
+  <div class="row"><b>KARTE · OPENSTREETMAP</b><span class="sub" id="gpsState">GPS nicht gestartet</span></div>
+  <div class="controls"><input id="destination" placeholder="Ort oder Ziel suchen …"><button class="primary" id="searchBtn">Suchen</button></div>
+  <div id="map"></div><div class="small" id="mapProvider">Kartenquelle wird geladen …</div>
+  <div class="small">Die Karte nutzt mehrere Anbieter mit automatischem Wechsel bei Ladefehlern. Die Ortssuche verwendet Nominatim. Routenplanung ist in dieser sicheren Demo nicht aktiviert.</div>
+</section>
+<section class="panel">
+  <div class="row"><b>FAHRZEUGANZEIGE</b><div class="clock" id="clock">--:--</div></div>
+  <div class="speedbox"><div class="speed" id="speed">--</div><div class="unit">KM/H · GPS</div></div>
+  <div class="direction">◇ Demo-Anzeige</div><div class="sub" id="position">Standort wartet auf Freigabe</div>
+  <div class="controls"><button class="primary" id="gpsBtn">GPS starten</button><button id="mirrorBtn">Spiegeln: AUS</button><button id="fullBtn">Ansicht vergrößern</button></div>
+  <div class="gps-help" id="gpsHelp">GPS benötigt Standortfreigabe. Bei lokal geöffneten Dateien kann Android Chrome den Zugriff blockieren; für GPS muss diese Seite über eine HTTPS-Adresse geöffnet werden.</div>
+  <div class="hud" id="hud">
+    <div class="sub">HEAD-UP DISPLAY · VORSCHAU</div>
+    <div class="speed" id="hudSpeed">--</div><div class="unit">KM/H</div>
+    <div class="direction">◇</div><div class="sub">Keine aktive Navigation</div>
+  </div>
+  <div class="music panel" style="padding:12px">
+    <div class="row"><b>SPOTIFY</b><span class="sub">optional</span></div>
+    <div class="small">Musiksteuerung ist in dieser Demo nicht eingebettet. Öffne Spotify nur im Stand.</div>
+    <button style="margin-top:8px" id="spotifyBtn">Spotify öffnen</button>
+  </div>
+</section>
+</div>
+<div class="small">Hinweis: GPS-Geschwindigkeit ist nur verfügbar, wenn das Gerät sie übermittelt; sie kann ungenau sein. Die Browser-Ortung benötigt HTTPS und eine Standortfreigabe.</div>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// DOM-Helfer vor allen Funktionen initialisieren, die ihn verwenden.
+const $ = id => document.getElementById(id);
+const map=L.map('map').setView([51.5,10],6);
+// Kartenanbieter mit automatischem Fallback, falls ein Kachelserver nicht erreichbar ist.
+const tileProviders = [
+  {
+    name: 'Esri',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    options: { maxZoom: 19, attribution: 'Tiles © Esri — Sources: Esri, HERE, Garmin, USGS, Intermap, INCREMENT P, NRCan, Esri Japan, METI, Esri China (Hong Kong), OpenStreetMap contributors, and the GIS User Community' }
+  },
+  {
+    name: 'CARTO',
+    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    options: { subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap-Mitwirkende · © CARTO' }
+  },
+  {
+    name: 'OpenStreetMap',
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    options: { maxZoom: 19, attribution: '© OpenStreetMap-Mitwirkende' }
+  }
+];
+let tileProviderIndex = 0;
+let activeTileLayer;
+function useTileProvider(index) {
+  tileProviderIndex = index;
+  if (activeTileLayer) map.removeLayer(activeTileLayer);
+  const provider = tileProviders[index];
+  activeTileLayer = L.tileLayer(provider.url, provider.options).addTo(map);
+  $('mapProvider').textContent = 'Kartenquelle: ' + provider.name;
+  let errors = 0;
+  activeTileLayer.on('tileerror', () => {
+    errors++;
+    if (errors >= 3 && tileProviderIndex === index && index < tileProviders.length - 1) {
+      useTileProvider(index + 1);
+    } else if (errors >= 3 && index === tileProviders.length - 1) {
+      $('mapProvider').textContent = 'Kartenserver nicht erreichbar – Internetverbindung prüfen';
+    }
+  });
+}
+useTileProvider(0);
+let marker=null,watchId=null,mirrored=false;
+function tick(){ $('clock').textContent=new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}); }
+tick();setInterval(tick,1000);
+function setSpeed(v){const n=Number.isFinite(v)&&v>=0?Math.round(v):'--';$('speed').textContent=n;$('hudSpeed').textContent=n;}
+$('gpsBtn').onclick=()=>{
+ if(!window.isSecureContext){
+   $('gpsState').textContent='HTTPS erforderlich';
+   $('gpsHelp').textContent='GPS ist hier gesperrt: Die Seite läuft unter einer lokalen content://-Adresse. Öffne sie über eine HTTPS-Webadresse (z. B. auf einem eigenen Webspace). Eine normale heruntergeladene HTML-Datei kann diese Browser-Sicherheitsbeschränkung nicht selbst umgehen.';
+   return;
+ }
+ if(!('geolocation' in navigator)){
+   $('gpsState').textContent='GPS nicht unterstützt';
+   $('gpsHelp').textContent='Dieser Browser stellt keine Standortfunktion bereit. Bitte Chrome aktualisieren und die Standortdienste des Tablets aktivieren.';
+   return;
+ }
+ if(watchId!==null){
+   navigator.geolocation.clearWatch(watchId);watchId=null;
+   $('gpsState').textContent='GPS pausiert';$('gpsBtn').textContent='GPS starten';return;
+ }
+ $('gpsState').textContent='Warte auf GPS …';$('gpsBtn').textContent='GPS stoppen';
+ $('gpsHelp').textContent='Bitte die Standortberechtigung für diese Website erlauben und die Standortdienste des Tablets aktivieren.';
+ watchId=navigator.geolocation.watchPosition(p=>{
+  const c=p.coords, speed=c.speed==null?NaN:c.speed*3.6;
+  setSpeed(speed);
+  $('position').textContent=`${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)} · Genauigkeit ±${Math.round(c.accuracy)} m`;
+  $('gpsState').textContent='GPS verbunden';
+  $('gpsHelp').textContent='Standort wird empfangen. Die GPS-Geschwindigkeit kann ungenau sein.';
+  if(!marker){marker=L.marker([c.latitude,c.longitude]).addTo(map).bindPopup('Gerätestandort');map.setView([c.latitude,c.longitude],15);}
+  else marker.setLatLng([c.latitude,c.longitude]);
+ },e=>{
+  const msgs={1:'Standortberechtigung verweigert. Erlaube den Standortzugriff in den Website-Einstellungen.',2:'Standort gerade nicht verfügbar. Prüfe GPS und Standortdienste.',3:'Zeitüberschreitung beim GPS. Versuche es erneut.'};
+  $('gpsState').textContent='GPS-Fehler';
+  $('gpsHelp').textContent=msgs[e.code]||('GPS-Fehler: '+e.message);
+  setSpeed(NaN);navigator.geolocation.clearWatch(watchId);watchId=null;$('gpsBtn').textContent='GPS erneut starten';
+ },{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
+};
+$('mirrorBtn').onclick=()=>{mirrored=!mirrored;$('app').classList.toggle('mirror',mirrored);$('mirrorBtn').textContent='Spiegeln: '+(mirrored?'AN':'AUS');};
+$('fullBtn').onclick=async()=>{
+ try{
+   if(document.fullscreenElement){
+     await document.exitFullscreen();
+     document.body.classList.remove('app-fullscreen');
+     $('fullBtn').textContent='Ansicht vergrößern';
+   }else if(document.documentElement.requestFullscreen){
+     await document.documentElement.requestFullscreen();
+     $('fullBtn').textContent='Vollbild beenden';
+   }else{
+     document.body.classList.toggle('app-fullscreen');
+     const on=document.body.classList.contains('app-fullscreen');
+     $('fullBtn').textContent=on?'Ansicht verkleinern':'Ansicht vergrößern';
+     $('gpsHelp').textContent='Der Browser unterstützt hier kein echtes Vollbild. Die Seite wurde deshalb nur innerhalb des Browserfensters vergrößert. Die Android-Browserleisten lassen sich aus einer HTML-Datei nicht ausblenden.';
+   }
+ }catch(e){
+   document.body.classList.toggle('app-fullscreen');
+   const on=document.body.classList.contains('app-fullscreen');
+   $('fullBtn').textContent=on?'Ansicht verkleinern':'Ansicht vergrößern';
+   $('gpsHelp').textContent='Echtes Vollbild wurde vom Browser blockiert. Die Ansicht wurde innerhalb der Webseite vergrößert.';
+ }
+};
+$('spotifyBtn').onclick=()=>window.open('https://open.spotify.com/','_blank','noopener');
+async function searchPlace(){
+ const q=$('destination').value.trim();
+ if(!q){$('destination').focus();$('mapProvider').textContent='Bitte zuerst einen Ort oder ein Ziel eingeben.';return;}
+ $('searchBtn').textContent='Suche …';$('searchBtn').disabled=true;
+ try{
+  const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q);
+  const r=await fetch(url,{headers:{'Accept-Language':'de'}});
+  if(!r.ok) throw new Error('Suchdienst antwortet mit HTTP '+r.status);
+  const data=await r.json();
+  if(!Array.isArray(data)||!data.length){$('mapProvider').textContent='Kein passender Ort gefunden.';return;}
+  const p=data[0],lat=+p.lat,lon=+p.lon;
+  map.setView([lat,lon],15);
+  L.marker([lat,lon]).addTo(map).bindPopup(p.display_name).openPopup();
+ }catch(e){$('mapProvider').textContent='Suche fehlgeschlagen: '+e.message;}
+ finally{$('searchBtn').textContent='Suchen';$('searchBtn').disabled=false;}
+}
+$('searchBtn').onclick=searchPlace;$('destination').addEventListener('keydown',e=>{if(e.key==='Enter')searchPlace();});
+</script>
+</body></html>
